@@ -77,3 +77,69 @@ python experiments/figure8_demo.py
 * **Fixed step size:** Uniform $\Delta t$ loses accuracy during unsoftened close encounters; adaptive or regularized stepping is planned.
 * **Pure Newtonian point-mass gravity:** Does not yet include orbital perturbations ($J_2$ oblateness, atmospheric drag, SRP) or relativistic corrections.
 * **Planned v2:** LEO $J_2$ nodal precession benchmark against analytical theory, ephemeris validation, and a benchmarked C++/Numba force kernel.
+
+---
+
+## Ensemble Validation Study (v2.0)
+
+Beyond single-trajectory benchmarks, `orbisim` evaluates integrator accuracy, tail robustness, and statistical convergence across a reproducible ensemble of **128 virialized 3-body softened clusters** (`G = 1.0`, Plummer softening `0.25`, virial ratio `Q = 0.5`, sphere radius `1.0`, minimum initial separation `0.4`, `T = 2.0`, `seed = 42`), stored portably in `docs/data/cluster_ensemble.npz`.
+
+### Package Extensions & Architecture
+
+* **`initial_conditions.py`** — Barycentric recentering, perturbed ensembles, Kepler eccentricity ensembles, and rejection-sampled virialized N-body clusters.
+* **`diagnostics.py`** — Relative energy error, vector drift, minimum pair separation, and Frobenius-norm state comparisons.
+* **`reference.py`** — Fine-step reference trajectory generation and self-convergence verification (`base_steps` vs. `2 * base_steps`).
+* **`ensembles.py`** — Portable `.npz` persistence (`allow_pickle=False` + JSON metadata), batched ensemble execution, and paired error evaluation.
+* **`statistics.py`** — Percentile bootstrap confidence intervals, Welford running mean/SEM, log–log scaling fits, and paired distribution comparisons.
+
+### Reference Verification (Member 0, RK4 1600 vs. 3200 steps)
+
+| Metric | Value | Note |
+| :--- | :--- | :--- |
+| Final position difference | `6.353e-11` | ~5–6 orders below tested integrator errors |
+| Final velocity difference | `4.516e-11` | — |
+| Peak `|dE/E0|` (1600 steps) | `3.207e-11` | Reference budget used across sweep |
+| Peak `|dE/E0|` (3200 steps) | `2.021e-12` | `15.87x` reduction (theoretical `2^4 = 16x`) |
+
+### Ensemble Accuracy Sweep (`N = 64`, `T = 2.0`)
+
+Measured against a 1600-step RK4 reference; log–log median slopes fitted over `n_steps = [100, 200, 400]`:
+
+| Integrator | Median Position-Error Slope | Expected |
+| :--- | :--- | :--- |
+| Forward Euler | `0.920` | `1` |
+| Velocity Verlet | `2.001` | `2` |
+| RK4 | `4.464` | `4` *(slightly pre-asymptotic at `n_steps = 100`)* |
+
+![Ensemble Accuracy Sweep](docs/figures/ensemble_accuracy_sweep.png)
+
+### Matched-Cost Reference Comparison (400 Force Evals/System, `N = 64`, `T = 2.0`)
+
+| Integrator | Steps | Median Pos Error | IQR | p95 |
+| :--- | ---: | :--- | :--- | :--- |
+| Forward Euler | 400 | `1.251e-01` | `1.564e-01` | `4.354e-01` |
+| Velocity Verlet | 400 | `5.466e-05` | `5.068e-05` | `1.741e-04` |
+| RK4 | 100 | `6.730e-06` | `1.733e-05` | `7.640e-05` |
+
+Over this short `T = 2.0` horizon, RK4 achieves an **8.12x lower median error** than Verlet at matched cost, while exhibiting a heavier right tail (`IQR ≈ 2.6x median`, `p95 / median ≈ 11.4x`) due to its 4x coarser step size on closer 3-body encounters. Velocity Verlet outperforms RK4 on **9.4% (6/64)** of systems.
+
+![Ensemble Reference Comparison](docs/figures/ensemble_reference_comparison.png)
+
+### Statistical Convergence (`N = 128`, Velocity Verlet, 200 steps)
+
+| Statistic (`max |dE/E0|`) | Value |
+| :--- | :--- |
+| Mean | `1.047e-03` |
+| Sample Std | `1.173e-03` |
+| 95% Bootstrap CI (2000 resamples) | `[8.621e-04, 1.271e-03]` |
+| SEM Scaling Slope (`N >= 10`) | `-0.612` *(theoretical `-0.500`; cumulative single-order sample)* |
+
+![Ensemble Statistical Convergence](docs/figures/ensemble_statistical_convergence.png)
+
+### Reproduce Ensemble Study & Tests
+
+    python -m pytest -v
+    python experiments/ensemble_study/generate_ensemble.py
+    python experiments/ensemble_study/accuracy_sweep.py
+    python experiments/ensemble_study/reference_comparison.py
+    python experiments/ensemble_study/statistical_convergence.py
