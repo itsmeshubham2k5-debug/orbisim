@@ -52,7 +52,7 @@ def run_simulation(
         t0,
     )
 
-    n_saved = (n_steps // save_every) + 1
+    n_saved = (n_steps // save_every) + 1 + int(n_steps % save_every != 0)
     n_bodies = len(masses)
 
     times = np.empty(n_saved, dtype=np.float64)
@@ -86,7 +86,7 @@ def run_simulation(
             new_vel = v_half + 0.5 * new_acc * dt
             state = SimulationState(masses, new_pos, new_vel, t0 + step * dt)
             acc = new_acc
-            if step % save_every == 0:
+            if step % save_every == 0 or step == n_steps:
                 record(save_idx, state)
                 save_idx += 1
     else:
@@ -94,7 +94,7 @@ def run_simulation(
         for step in range(1, n_steps + 1):
             state = stepper(state, acc_fn, dt)
             state.time = t0 + step * dt
-            if step % save_every == 0:
+            if step % save_every == 0 or step == n_steps:
                 record(save_idx, state)
                 save_idx += 1
 
