@@ -1,98 +1,51 @@
 # orbisim
 
-![CI](https://github.com/itsmeshubham2k5-debug/orbisim/actions/workflows/ci.yml/badge.svg)
+**A Newtonian gravitational N-body simulation and numerical validation framework** written in vectorized Python (NumPy, SciPy/Matplotlib) with automated unit testing and GitHub Actions CI.
 
-A modular, unit-tested Newtonian N-body orbital simulator in vectorized NumPy comparing **Forward Euler**, **Velocity Verlet** (symplectic Kick–Drift–Kick), and **classical RK4** against exact analytical and periodic benchmarks.
-
-## Governing Equations
-
-In dimensionless code units ($G = 1$, optional Plummer softening $\epsilon$ set to `0.0` for all exact validation benchmarks), the acceleration on body $i$ is:
-
-$$\mathbf{a}_i = G \sum_{\substack{j=1 \\ j \neq i}}^{N} m_j \frac{\mathbf{r}_j - \mathbf{r}_i}{\left(\|\mathbf{r}_j - \mathbf{r}_i\|^2 + \epsilon^2\right)^{3/2}}$$
-
-Total mechanical energy $E$, linear momentum $\mathbf{P}$, and angular momentum $\mathbf{L}$ are logged at every snapshot:
-
-$$E = \frac{1}{2}\sum_{i=1}^{N} m_i \|\mathbf{v}_i\|^2 - G \sum_{i=1}^{N}\sum_{j=i+1}^{N} \frac{m_i m_j}{\sqrt{\|\mathbf{r}_j - \mathbf{r}_i\|^2 + \epsilon^2}}$$
-
-$$\mathbf{P} = \sum_{i=1}^{N} m_i \mathbf{v}_i, \qquad \mathbf{L} = \sum_{i=1}^{N} m_i (\mathbf{r}_i \times \mathbf{v}_i)$$
-
-## Validation Results
-
-### 1. Log–Log Convergence Order (Two-Body Kepler Orbit, $e = 0.4$)
-
-| Integrator | Expected Order | Measured Slope | Notes |
-|---|---:|---:|---|
-| Forward Euler | 1 | **0.966** | $O(\Delta t)$ global error |
-| Velocity Verlet | 2 | **2.000** | Symplectic, time-reversible, 1 force eval/step (cached) |
-| Classical RK4 | 4 | **4.087** | Measured in asymptotic window (`400`, `800`, `1600` steps/orbit) |
-
-![Integrator Convergence Study](docs/figures/convergence_study.png)
-
-### 2. Long-Term Energy Drift at Matched Cost (300 Orbits, $e = 0.5$, 400 Force Evals/Orbit)
-
-Velocity Verlet takes 4× finer time steps than RK4 at identical force-evaluation cost (`dt = T/400` vs `dt = T/100`).
-
-| Integrator | Orbit 1 Peak $\|\Delta E / E_0\|$ | Orbit 300 Peak $\|\Delta E / E_0\|$ | Behavior |
-|---|---:|---:|---|
-| Forward Euler | `2.158e-01` | `1.008e+00` | Unstable; energy grows monotonically past 100% |
-| Velocity Verlet | `6.659e-04` | `6.667e-04` | Bounded oscillation; virtually zero secular drift |
-| Classical RK4 | `3.356e-05` | `8.874e-03` | ~20× better at Orbit 1, ~13× worse than Verlet by Orbit 300 |
-
-![300-Orbit Energy Drift Study](docs/figures/energy_drift_study.png)
-
-### 3. Chenciner–Montgomery Figure-8 Three-Body Benchmark (3 Periods, Verlet `dt = 0.001`)
-
-| Metric | Measured Value |
-|---|---:|
-| Final position drift $\|\mathbf{r}(3T) - \mathbf{r}(0)\|$ | `1.484e-05` |
-| Max relative energy error $\|\Delta E / E_0\|$ | `5.891e-07` |
-| Max angular momentum norm $\|\mathbf{L}(t)\|$ | `1.321e-14` |
-
-![Figure-8 Three-Body Orbit](docs/figures/figure8_demo.png)
-
-## Automated Test Suite (`pytest`)
-
-`tests/` verifies:
-* Newton's 3rd law symmetry, linear/angular momentum conservation, and center-of-mass stability in the barycentric frame (`test_invariants.py`)
-* Analytical Kepler apoapsis radius/speed, full-period return, and eccentricity vector norm (`test_kepler.py`)
-* Automated regression checks asserting convergence slopes match orders 1, 2, and 4 (`test_convergence.py`)
-* Velocity Verlet algebraic time-reversibility and Figure-8 periodicity/invariants (`test_figure8.py`)
-
-## Reproduce Locally
-
-```bash
-git clone [https://github.com/YOUR_USERNAME/orbisim.git](https://github.com/YOUR_USERNAME/orbisim.git)
-cd orbisim
-python -m pip install -e ".[dev]"
-python -m pytest -v
-
-python experiments/convergence_study.py
-python experiments/energy_drift_study.py
-python experiments/figure8_demo.py
-```
-
-## Current Limitations & Planned v2 Upgrades
-
-* **Scaling:** Direct pairwise force evaluation is $O(N^2)$ in NumPy (fast for small $N$, unsuitable for large $N \gg 10^3$ clusters without Barnes–Hut/FMM or a C++/Numba kernel).
-* **Fixed step size:** Uniform $\Delta t$ loses accuracy during unsoftened close encounters; adaptive or regularized stepping is planned.
-* **Pure Newtonian point-mass gravity:** Does not yet include orbital perturbations ($J_2$ oblateness, atmospheric drag, SRP) or relativistic corrections.
-* **Planned v2:** LEO $J_2$ nodal precession benchmark against analytical theory, ephemeris validation, and a benchmarked C++/Numba force kernel.
+> **Current Scope & Limitations:** `orbisim` currently validates integrator order, invariant conservation, singularity/input handling, and short-horizon numerical error across a softened 3-body ensemble. **It is not yet advertised or validated as a framework for chaotic ensemble reliability**—that capability has not been demonstrated and is defined strictly as planned future research below.
 
 ---
 
-## Ensemble Validation Study (v2.0)
+## Core Design & Software Hardening
 
-Beyond single-trajectory benchmarks, `orbisim` evaluates integrator accuracy, tail robustness, and statistical convergence across a reproducible ensemble of **128 virialized 3-body softened clusters** (`G = 1.0`, Plummer softening `0.25`, virial ratio `Q = 0.5`, sphere radius `1.0`, minimum initial separation `0.4`, `T = 2.0`, `seed = 42`), stored portably in `docs/data/cluster_ensemble.npz`.
+* **Core modules (`src/orbisim/`):** `state.py`, `physics.py`, `integrators.py` (Forward Euler, Velocity Verlet, RK4), `simulator.py`, and `scenarios.py`.
+* **Ensemble & validation modules (`src/orbisim/`):**
+  * `initial_conditions.py` — Barycentric recentering, perturbed ensembles, Kepler eccentricity ensembles, and rejection-sampled virialized N-body clusters.
+  * `diagnostics.py` — Relative energy error, vector drift, minimum pair separation, and Frobenius-norm state comparisons.
+  * `reference.py` — Fine-step reference trajectory generation and self-convergence verification (`base_steps` vs. `2 * base_steps`).
+  * `ensembles.py` — Portable `.npz` persistence (`allow_pickle=False` + JSON metadata), batched ensemble execution, and paired error evaluation.
+  * `statistics.py` — Percentile bootstrap confidence intervals, Welford running mean/SEM, log–log scaling fits, and paired distribution comparisons.
+* **Numerical robustness & test suite (`tests/`):** **24 automated `pytest` tests** across 6 test modules (`test_convergence.py`, `test_ensemble.py`, `test_figure8.py`, `test_invariants.py`, `test_kepler.py`, `test_regression_fixes.py`), covering:
+  * Strict rejection of non-positive or non-finite masses, non-finite positions/velocities/time, and negative softening.
+  * Explicit `ValueError` on exact unsoftened particle overlap instead of silent zero acceleration or singular potential energy.
+  * Guaranteed recording of the final simulation state in saved diagnostics even when `n_steps` is not divisible by `save_every` (including `save_every > n_steps` and `n_steps = 0`).
 
-### Package Extensions & Architecture
+---
 
-* **`initial_conditions.py`** — Barycentric recentering, perturbed ensembles, Kepler eccentricity ensembles, and rejection-sampled virialized N-body clusters.
-* **`diagnostics.py`** — Relative energy error, vector drift, minimum pair separation, and Frobenius-norm state comparisons.
-* **`reference.py`** — Fine-step reference trajectory generation and self-convergence verification (`base_steps` vs. `2 * base_steps`).
-* **`ensembles.py`** — Portable `.npz` persistence (`allow_pickle=False` + JSON metadata), batched ensemble execution, and paired error evaluation.
-* **`statistics.py`** — Percentile bootstrap confidence intervals, Welford running mean/SEM, log–log scaling fits, and paired distribution comparisons.
+## Software Validation Benchmarks
 
-### Reference Verification (Member 0, RK4 1600 vs. 3200 steps)
+Two-body Keplerian motion and the periodic three-body Figure-8 orbit are retained as **software validation benchmarks** to verify physical invariants, time-reversibility, and expected numerical convergence orders of the integrators:
+
+* `experiments/convergence_study.py` — Step-size convergence check against reference trajectories.
+* `experiments/energy_drift_study.py` — Long-term energy drift comparison across Forward Euler, Velocity Verlet, and RK4.
+* `experiments/figure8_demo.py` — Three-body Figure-8 periodicity and invariant conservation benchmark.
+
+*(Run the scripts under `experiments/` to reproduce the benchmark diagnostics and figures.)*
+
+---
+
+## Numerical-Error Ensemble Study (Completed Baseline, v2.0)
+
+Beyond single-trajectory software benchmarks, `orbisim` currently measures **numerical integration error** across a reproducible ensemble of **128 virialized 3-body softened clusters** (`G = 1.0`, Plummer softening `0.25`, virial ratio `Q = 0.5`, sphere radius `1.0`, minimum initial separation `0.4`, `T = 2.0`, `seed = 42`), stored in `docs/data/cluster_ensemble.npz`.
+
+### Numerical-Error Convergence vs. Physical-Outcome Convergence
+
+It is important to distinguish what this baseline **does** and **does not** establish:
+
+* **Numerical-error convergence (measured here):** Measures how truncation error (`||r(T) - r_ref(T)||`), peak relative energy error (`max |dE/E0|`), reference self-convergence, and the sampling uncertainty (bootstrap CI and SEM) of **energy errors** behave with step size and ensemble size over a short `T = 2.0` softened horizon.
+* **Physical-outcome convergence (not yet measured):** Does **not** classify systems into regular vs. chaotic regimes, track long-horizon sensitive dependence, evaluate binary binding-energy or escaper-velocity accuracy, or establish whether small conservation errors guarantee reliable physical outcome distributions.
+
+### Reference Self-Convergence (Member 0, RK4 1600 vs. 3200 steps)
 
 | Metric | Value | Note |
 | :--- | :--- | :--- |
@@ -103,7 +56,7 @@ Beyond single-trajectory benchmarks, `orbisim` evaluates integrator accuracy, ta
 
 ### Ensemble Accuracy Sweep (`N = 64`, `T = 2.0`)
 
-Measured against a 1600-step RK4 reference; log–log median slopes fitted over `n_steps = [100, 200, 400]`:
+Measured against the 1600-step RK4 reference; log–log median slopes fitted over `n_steps = [100, 200, 400]`:
 
 | Integrator | Median Position-Error Slope | Expected |
 | :--- | :--- | :--- |
@@ -121,11 +74,13 @@ Measured against a 1600-step RK4 reference; log–log median slopes fitted over 
 | Velocity Verlet | 400 | `5.466e-05` | `5.068e-05` | `1.741e-04` |
 | RK4 | 100 | `6.730e-06` | `1.733e-05` | `7.640e-05` |
 
-Over this short `T = 2.0` horizon, RK4 achieves an **8.12x lower median error** than Verlet at matched cost, while exhibiting a heavier right tail (`IQR ≈ 2.6x median`, `p95 / median ≈ 11.4x`) due to its 4x coarser step size on closer 3-body encounters. Velocity Verlet outperforms RK4 on **9.4% (6/64)** of systems.
+Over this short `T = 2.0` horizon, RK4 achieves an **8.12x lower median error** than Velocity Verlet at matched force-evaluation cost, while showing a heavier right tail (`IQR ≈ 2.6x median`, `p95 / median ≈ 11.4x`) due to its 4x coarser step size on closer 3-body encounters. Velocity Verlet outperforms RK4 on **9.4% (6/64)** of systems.
 
 ![Ensemble Reference Comparison](docs/figures/ensemble_reference_comparison.png)
 
-### Statistical Convergence (`N = 128`, Velocity Verlet, 200 steps)
+### Sampling Convergence of Numerical Energy Errors (`N = 128`, Velocity Verlet, 200 steps)
+
+The result below describes the **statistical convergence of numerical energy errors** (`max |dE/E0|`) across the ensemble—not the convergence of physical three-body outcomes.
 
 | Statistic (`max |dE/E0|`) | Value |
 | :--- | :--- |
@@ -136,10 +91,94 @@ Over this short `T = 2.0` horizon, RK4 achieves an **8.12x lower median error** 
 
 ![Ensemble Statistical Convergence](docs/figures/ensemble_statistical_convergence.png)
 
-### Reproduce Ensemble Study & Tests
+---
 
+## Planned Research Direction: Three-Body Ensemble Reliability *(Not Yet Executed)*
+
+To expand `orbisim` from numerical-error benchmarking toward research-specific ensemble reliability experiments, the planned study compares approximate numerical integrations against high-accuracy reference calculations across two dynamically distinct categories of three-body systems:
+
+### System Categories
+
+**Category A: Regular configurations**
+Systems demonstrating regular or periodic dynamical behaviour under a defined classification procedure.
+
+**Category B: Chaotic configurations**
+Systems demonstrating chaotic behaviour under an established diagnostic.
+
+For each category, simulations will be run across different numerical integration settings, energy and angular momentum errors will be recorded, and final physical outcomes will be compared against high-accuracy reference calculations.
+
+### Planned Experimental Structure
+
+| Experiment | What we investigate |
+| :---: | :--- |
+| 1 | Numerical conservation in regular systems |
+| 2 | Numerical conservation in chaotic systems |
+| 3 | Accuracy of binary binding-energy predictions |
+| 4 | Accuracy of escaper-velocity predictions |
+| 5 | Agreement between approximate and reference distributions |
+| 6 | Relationship between conservation errors and outcome reliability |
+| 7 | Dependence of statistical uncertainty on ensemble size |
+
+---
+
+## Repository Structure
+
+    orbisim/
+    ├── src/orbisim/
+    │   ├── state.py
+    │   ├── physics.py
+    │   ├── integrators.py
+    │   ├── simulator.py
+    │   ├── scenarios.py
+    │   ├── initial_conditions.py
+    │   ├── diagnostics.py
+    │   ├── reference.py
+    │   ├── ensembles.py
+    │   └── statistics.py
+    ├── experiments/
+    │   ├── convergence_study.py
+    │   ├── energy_drift_study.py
+    │   ├── figure8_demo.py
+    │   └── ensemble_study/
+    │       ├── generate_ensemble.py
+    │       ├── accuracy_sweep.py
+    │       ├── reference_comparison.py
+    │       └── statistical_convergence.py
+    ├── tests/
+    │   ├── test_convergence.py
+    │   ├── test_ensemble.py
+    │   ├── test_figure8.py
+    │   ├── test_invariants.py
+    │   ├── test_kepler.py
+    │   └── test_regression_fixes.py
+    └── docs/
+        ├── data/cluster_ensemble.npz
+        └── figures/
+
+---
+
+## Installation & Reproduction
+
+    pip install -e .
     python -m pytest -v
+
+### Software Validation Benchmarks
+
+    python experiments/convergence_study.py
+    python experiments/energy_drift_study.py
+    python experiments/figure8_demo.py
+
+### Numerical-Error Ensemble Study (v2.0 Baseline)
+
     python experiments/ensemble_study/generate_ensemble.py
     python experiments/ensemble_study/accuracy_sweep.py
     python experiments/ensemble_study/reference_comparison.py
     python experiments/ensemble_study/statistical_convergence.py
+
+---
+
+## Separate Future Development *(Unrelated to Three-Body Research)*
+
+The items below are tracked independently from the current three-body numerical reliability study:
+
+* **LEO $J_2$ oblateness precession module:** Non-spherical Earth perturbation model and analytical nodal-precession check for spacecraft-orbit applications.
