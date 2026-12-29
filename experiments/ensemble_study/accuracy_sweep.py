@@ -39,6 +39,7 @@ def main() -> None:
         n_steps=ref_steps,
         method="rk4",
         save_every=ref_steps,
+        track_energy_every_step=True,
     )
 
     step_counts = [50, 100, 200, 400]
@@ -49,7 +50,7 @@ def main() -> None:
     ]
 
     fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(11.6, 4.8))
-    print(f"Ensemble median accuracy sweep (N={n_eval} systems, T={total_time}):")
+    print(f"Ensemble median accuracy sweep (N={n_eval} systems, T={total_time}, all-step energy error):")
 
     for method, label, expected_order, marker, color in configs:
         print(f"  Sweeping {method}...")
@@ -59,9 +60,13 @@ def main() -> None:
 
         for n_steps in step_counts:
             dt = total_time / n_steps
-            save_every = max(1, n_steps // 25)
             run_res = run_ensemble(
-                ensemble, dt=dt, n_steps=n_steps, method=method, save_every=save_every
+                ensemble,
+                dt=dt,
+                n_steps=n_steps,
+                method=method,
+                save_every=n_steps,
+                track_energy_every_step=True,
             )
             pos_err, _ = compute_ensemble_final_errors(run_res, ref_run)
             dE = np.maximum(run_res.max_rel_energy_errors, 1e-16)
@@ -80,6 +85,7 @@ def main() -> None:
         pos_med_arr = np.asarray(pos_med)
         slope, _ = fit_scaling_exponent(dts[-3:], pos_med_arr[-3:])
         print(f"    {label:<16} median pos-error slope = {slope:.3f} (expected {expected_order})")
+        print(f"      median all-step max|dE/E0| ({step_counts[-1]} steps) = {dE_med[-1]:.3e}")
 
         ax1.loglog(dts, pos_med_arr, marker=marker, color=color, linewidth=1.8, label=f"{label} (slope={slope:.2f})")
         ax1.fill_between(dts, pos_q25, pos_q75, color=color, alpha=0.14)
@@ -94,8 +100,8 @@ def main() -> None:
     ax1.legend(frameon=True)
 
     ax2.set_xlabel(r"Time step $\Delta t$")
-    ax2.set_ylabel(r"Max relative energy error $\max|\Delta E / E_0|$ (median, IQR)")
-    ax2.set_title(f"Ensemble Energy Error vs. Step Size (N={n_eval})")
+    ax2.set_ylabel(r"Max relative energy error $\max_{\mathrm{steps}}|\Delta E / E_0|$ (median, IQR)")
+    ax2.set_title(f"All-Step Energy Error vs. Step Size (N={n_eval})")
     ax2.grid(True, which="both", linestyle=":", alpha=0.45)
     ax2.legend(frameon=True)
 

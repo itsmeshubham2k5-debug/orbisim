@@ -90,8 +90,13 @@ def run_ensemble(
     n_steps: int,
     method: str = "verlet",
     save_every: int = 1,
+    track_energy_every_step: bool = True,
 ) -> EnsembleRunResult:
-    """Integrate every member of an ensemble and collect per-member diagnostics."""
+    """Integrate every member of an ensemble and collect per-member diagnostics.
+
+    When track_energy_every_step is True, max_rel_energy_errors tracks exact
+    per-step extrema across steps 0..n_steps without saving every frame.
+    """
     if not ensemble.states:
         raise ValueError("Cannot run an empty ensemble")
     if dt <= 0.0:
@@ -123,6 +128,7 @@ def run_ensemble(
             G=ensemble.G,
             softening=ensemble.softening,
             save_every=save_every,
+            track_energy_every_step=track_energy_every_step,
         )
         runtimes[idx] = time.perf_counter() - t0
         diag = summarize_result(res)

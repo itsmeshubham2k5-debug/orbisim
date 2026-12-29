@@ -28,6 +28,7 @@ def compute_reference_solution(
         G=G,
         softening=softening,
         save_every=actual_save_every,
+        track_energy_every_step=True,
     )
 
 
@@ -47,7 +48,7 @@ def verify_reference_convergence(
         method=method,
         G=G,
         softening=softening,
-        save_every=1,
+        save_every=None,
     )
     fine = compute_reference_solution(
         initial_state,
@@ -56,11 +57,21 @@ def verify_reference_convergence(
         method=method,
         G=G,
         softening=softening,
-        save_every=1,
+        save_every=None,
     )
     pos_diff, vel_diff = compute_state_errors(coarse.final_state, fine.final_state)
-    coarse_dE = float(max(compute_relative_energy_error(coarse.energies)))
-    fine_dE = float(max(compute_relative_energy_error(fine.energies)))
+    coarse_saved_dE = compute_relative_energy_error(coarse.energies)
+    fine_saved_dE = compute_relative_energy_error(fine.energies)
+    coarse_dE = (
+        float(max(coarse_saved_dE))
+        if coarse.max_rel_energy_error is None
+        else float(coarse.max_rel_energy_error)
+    )
+    fine_dE = (
+        float(max(fine_saved_dE))
+        if fine.max_rel_energy_error is None
+        else float(fine.max_rel_energy_error)
+    )
     return {
         "pos_diff": pos_diff,
         "vel_diff": vel_diff,

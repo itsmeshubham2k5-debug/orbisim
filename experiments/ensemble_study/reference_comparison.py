@@ -45,26 +45,66 @@ def main() -> None:
         f"  pos_diff={ref_check['pos_diff']:.3e}, vel_diff={ref_check['vel_diff']:.3e}, "
         f"dE_1600={ref_check['max_rel_dE_coarse']:.3e}, dE_3200={ref_check['max_rel_dE_fine']:.3e}"
     )
+    print(
+        f"  Note: checked on member 0 only; 1600-step reference applied to N={n_eval} subset."
+    )
 
     ref_steps = 1600
     ref_run = run_ensemble(
-        ensemble, dt=total_time / ref_steps, n_steps=ref_steps, method="rk4", save_every=ref_steps
+        ensemble,
+        dt=total_time / ref_steps,
+        n_steps=ref_steps,
+        method="rk4",
+        save_every=ref_steps,
+        track_energy_every_step=True,
     )
 
     runs = {
-        "Euler (400 steps)": run_ensemble(ensemble, dt=total_time / 400, n_steps=400, method="euler", save_every=10),
-        "Verlet (400 steps)": run_ensemble(ensemble, dt=total_time / 400, n_steps=400, method="verlet", save_every=10),
-        "RK4 (100 steps)": run_ensemble(ensemble, dt=total_time / 100, n_steps=100, method="rk4", save_every=2),
+        "Euler (400 steps)": run_ensemble(
+            ensemble,
+            dt=total_time / 400,
+            n_steps=400,
+            method="euler",
+            save_every=400,
+            track_energy_every_step=True,
+        ),
+        "Verlet (400 steps)": run_ensemble(
+            ensemble,
+            dt=total_time / 400,
+            n_steps=400,
+            method="verlet",
+            save_every=400,
+            track_energy_every_step=True,
+        ),
+        "RK4 (100 steps)": run_ensemble(
+            ensemble,
+            dt=total_time / 100,
+            n_steps=100,
+            method="rk4",
+            save_every=100,
+            track_energy_every_step=True,
+        ),
+    }
+    accel_evals = {
+        "Euler (400 steps)": 400,
+        "Verlet (400 steps)": 401,
+        "RK4 (100 steps)": 400,
     }
 
     pos_errs: dict[str, np.ndarray] = {}
-    print(f"\nMatched-cost comparison (400 force evals/system, N={n_eval}, T={total_time}):")
+    print(
+        f"\nApproximately matched-cost comparison (~400-401 accel evals/system, "
+        f"N={n_eval}, T={total_time}):"
+    )
     for label, res in runs.items():
         pe, _ = compute_ensemble_final_errors(res, ref_run)
         pe = np.maximum(pe, 1e-16)
         pos_errs[label] = pe
         s = summarize_sample(pe, seed=42)
-        print(f"  {label:<18} median={s.median:.3e} | IQR={s.iqr:.3e} | p95={s.p95:.3e}")
+        print(
+            f"  {label:<18} ({accel_evals[label]} evals) "
+            f"median={s.median:.3e} | IQR={s.iqr:.3e} | p95={s.p95:.3e}"
+        )
 
     comp = compare_distributions(pos_errs["Verlet (400 steps)"], pos_errs["RK4 (100 steps)"])
     print(
@@ -88,7 +128,7 @@ def main() -> None:
         ax1.scatter(idx + jitter, vals, color=color, s=14, alpha=0.55)
     ax1.set_yscale("log")
     ax1.set_ylabel(r"Final position error $\|\mathbf{r}(T) - \mathbf{r}_{\mathrm{ref}}(T)\|$")
-    ax1.set_title("Matched-Cost Error Distribution (400 Force Evals)")
+    ax1.set_title("Approx. Matched-Cost Error (~400–401 Accel Evals)")
     ax1.grid(True, axis="y", which="both", linestyle=":", alpha=0.45)
 
     v_err = pos_errs["Verlet (400 steps)"]

@@ -65,15 +65,27 @@ def compute_state_errors(
 
 
 def summarize_result(result: SimulationResult) -> DiagnosticSummary:
-    """Compute scalar conservation and close-approach diagnostics for one run."""
+    """Compute scalar conservation and close-approach diagnostics for one run.
+
+    Uses result.max_rel_energy_error (evaluated across every integration step)
+    when available; otherwise falls back to saved diagnostic frames. Momentum
+    drifts, center-of-mass drift, and minimum pair separation are evaluated
+    across saved frames.
+    """
     rel_dE = compute_relative_energy_error(result.energies)
     p_drift = compute_vector_drift(result.linear_momenta)
     l_drift = compute_vector_drift(result.angular_momenta)
     com_drift = compute_vector_drift(result.center_of_mass)
     min_sep = compute_min_pair_separation(result.positions)
 
+    max_rel_dE = (
+        float(np.max(rel_dE))
+        if result.max_rel_energy_error is None
+        else float(result.max_rel_energy_error)
+    )
+
     return DiagnosticSummary(
-        max_rel_energy_error=float(np.max(rel_dE)),
+        max_rel_energy_error=max_rel_dE,
         final_rel_energy_error=float(rel_dE[-1]),
         max_momentum_drift=float(np.max(p_drift)),
         max_angular_momentum_drift=float(np.max(l_drift)),

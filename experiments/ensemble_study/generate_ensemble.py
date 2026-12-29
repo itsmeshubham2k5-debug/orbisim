@@ -25,22 +25,30 @@ def main() -> None:
         seed=seed,
     )
     ensemble = Ensemble(
-        name="virialized_3body_softened",
+        name="softened_3body_q05",
         states=states,
         G=1.0,
         softening=softening,
         metadata={
             "n_members": n_members,
             "n_bodies": n_bodies,
+            "initial_virial_ratio": 0.5,
             "virial_ratio": 0.5,
             "radius": 1.0,
             "min_initial_separation": 0.4,
             "total_time": total_time,
             "seed": seed,
+            "description": (
+                "Randomly generated, softened 3-body initial conditions scaled to "
+                "an initial virial ratio of Q = 0.5 (not guaranteed virial equilibrium)."
+            ),
         },
     )
     out = save_ensemble(ensemble, DATA_PATH)
-    print(f"Generated {n_members} virialized {n_bodies}-body systems (softening={softening}).")
+    print(
+        f"Generated {n_members} randomly sampled, softened {n_bodies}-body initial "
+        f"conditions scaled to Q = 0.5 (softening={softening})."
+    )
     print(f"Saved: {out}")
 
 
